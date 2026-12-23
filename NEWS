@@ -17,4 +17,5 @@ inline edit permission in their own projects, through the issue's safe attribute
 [Fix] Redmine 6/7: SVG icons, "Collapse all/Expand all" without a JavaScript error, group badge
 [Fix] Context menu item disabled without the permission; no 500 on a back_url that cannot be parsed
 [Fix] An unchanged priority is not assigned (ITIL priority stays linked to impact and urgency)
+[Fix] The theme decides the text color of the fields: readable in a dark theme
 [Removed] The Deface override that Redmine never loaded, and the deface gem

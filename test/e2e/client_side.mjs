@@ -18,14 +18,25 @@ const hours = t.page.locator(`input[name="issues[${a}][estimated_hours]"]`);
 const total = t.page.locator('td#total-estimated_hours');
 const totalBefore = await total.innerText();
 const hoursBefore = await hours.inputValue();
+const color = l => l.evaluate(e => getComputedStyle(e).color);
+// the red of Redmine's stylesheet, which a theme may change
+const red = await t.page.evaluate(() => {
+  const e = document.body.appendChild(document.createElement('span'));
+  e.style.color = 'var(--oc-red-9, red)';
+  const c = getComputedStyle(e).color;
+  e.remove();
+  return c;
+});
+const plain = await color(subject);
+// the theme decides the color of a field: no color of our own on it
+if (await subject.evaluate(e => e.style.color)) t.problems.push('the subject has an inline color');
 
 await subject.click();
 await subject.fill('E2E unassigned issue, edited');
 await subject.press('Tab');
 await subject.hover();
 await t.page.waitForSelector('#field_original', { state: 'visible', timeout: 5000 }).catch(() => t.problems.push('original value tooltip not shown'));
-const color = await subject.evaluate(e => getComputedStyle(e).color);
-if (color !== 'rgb(255, 0, 0)') t.problems.push(`edited subject is ${color}, not red`);
+if (plain === red || (await color(subject)) !== red) t.problems.push(`edited subject is ${await color(subject)}, not red ${red}`);
 const original = await t.page.locator('#field_original_value').innerText();
 if (original !== 'E2E unassigned issue') t.problems.push(`tooltip shows "${original}"`);
 await t.shot('edited-hover', 'An edited field is red; hovering it shows the original value', { full: false });
@@ -41,7 +52,7 @@ await t.page.click('#inline_edit_reset');
 await t.page.waitForTimeout(300);
 if ((await subject.inputValue()) !== 'E2E unassigned issue') t.problems.push('reset did not restore the subject');
 if ((await total.innerText()) !== totalBefore) t.problems.push(`reset: total ${await total.innerText()}, expected ${totalBefore}`);
-if ((await subject.evaluate(e => getComputedStyle(e).color)) === 'rgb(255, 0, 0)') t.problems.push('reset: subject still red');
+if ((await color(subject)) !== plain) t.problems.push(`reset: subject is ${await color(subject)}, not ${plain}`);
 await t.shot('reset', 'Reset restores every value and the total');
 
 await subject.fill('Not saved');

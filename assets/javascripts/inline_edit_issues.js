@@ -7,11 +7,11 @@ $(document).ready(function () {
     $(function () {
         $('#inline_edit_form td input, #inline_edit_form td select, #inline_edit_form td span.select2').each(function () {
             $.data(this, 'default', getCurrentValue(this));
-        }).css("color", "black").focus(function () {
+        }).focus(function () {
             if (!$.data(this, 'edited')) {
                 // Change form inputs to red.
                 if (!$(this).is(":checkbox")) {
-                    $(this).css({"color": "red"});
+                    $(this).addClass('inline_edited');
                 }
             }
         }).change(function () {
@@ -29,7 +29,7 @@ $(document).ready(function () {
         }).blur(function () {
             if (!$.data(this, 'edited')) {
                 this.value = $.data(this, 'default');
-                $(this).css("color", "black");
+                $(this).removeClass('inline_edited');
             }
         }).hover(function () {
             if (!($(this).is(":checkbox"))) {
@@ -48,7 +48,7 @@ $(document).ready(function () {
         $('#inline_edit_form')[0].reset();
         calcAllGroupEstimatedHours();
         calcTotalEstimatedHours();
-        $('#inline_edit_form td input, #inline_edit_form td select').css("color", "black").each(function () {
+        $('#inline_edit_form td input, #inline_edit_form td select').removeClass('inline_edited').each(function () {
             $.data(this, 'edited', false);
             if ($(this).is(":checkbox")) {
                 $(this).parent().removeClass('has_background');
@@ -154,10 +154,10 @@ $(document).ready(function () {
             var curValue = getCurrentValue(this);
             var defValue = getDefaultValue($(this));
             if (curValue != defValue) {
-                $(this).css({"color": "red"});
+                $(this).addClass('inline_edited');
                 $.data(this, 'edited', true);
             } else {
-                $(this).css({"color": "black"});
+                $(this).removeClass('inline_edited');
                 $.data(this, 'edited', false);
             }
         };

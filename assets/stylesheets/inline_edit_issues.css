@@ -9,7 +9,7 @@
     border-style: solid;
     border-width: 1px;
     border-radius: 4px;
-    background: #FFD;
+    background: var(--oc-yellow-0, #FFD);
     font-weight: bold;
 }
 
@@ -24,6 +24,11 @@
 tr.inline_group_totals td {
     border-bottom: none !important;
     font-weight: normal !important;
+}
+
+/* the variables of Redmine's stylesheet: a theme gives them a dark variant */
+#inline_edit_form .inline_edited {
+    color: var(--oc-red-9, red);
 }
 
 td.has_background {
