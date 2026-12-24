@@ -27,6 +27,13 @@ if (await t.page.evaluate(() => window.__xss)) t.problems.push('the markup of th
 if (await t.page.locator('#field_original img').count()) t.problems.push('the tooltip contains an <img> element');
 const shown = await t.page.locator('#field_original_value').innerText();
 if (shown !== SUBJECT) t.problems.push(`tooltip shows "${shown}"`);
+// the tooltip hangs 5px under its field, also in a theme that positions #content
+const place = async where => {
+  const f = await subject.boundingBox(), o = await t.page.locator('#field_original').boundingBox();
+  const off = [o.x - f.x, o.y - f.y - f.height - 5].map(Math.round);
+  if (off.some(v => Math.abs(v) > 1)) t.problems.push(`${where}: the tooltip is ${off} px away from its place`);
+};
+await place('default');
 await t.shot('markup-as-text', 'A subject with HTML markup is shown as text in the tooltip; nothing runs', { full: false });
 
 const hours = t.page.locator(`input[name="issues[${issue.id}][estimated_hours]"]`);
@@ -35,5 +42,9 @@ await t.page.waitForTimeout(300);
 const blank = await t.page.locator('#field_original_value').innerText();
 if (blank !== 'none') t.problems.push(`empty original value shows "${blank}", expected "none"`);
 await t.shot('empty-value', 'An empty original value shows the translated "none"', { full: false });
+
+await t.page.addStyleTag({ content: '#content { position: relative; }' });
+await subject.hover();
+await place('positioned #content');
 
 await t.done();

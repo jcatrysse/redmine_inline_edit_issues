@@ -126,11 +126,11 @@ $(document).ready(function () {
         var height = element.outerHeight();
         // text, not html: the value is what users typed (a subject with markup must not run)
         $('#field_original_value').text(originalValue);
-        $('#field_original').css({
-            position: "absolute",
-            top: (pos.top + height + 5) + "px",
-            left: pos.left + "px"
-        }).show();
+        // offset(), on a visible element: the theme may have positioned an element around it
+        $('#field_original').css("position", "absolute").show().offset({
+            top: pos.top + height + 5,
+            left: pos.left
+        });
     }
 
     function getCurrentValue(el) {
