@@ -114,6 +114,17 @@ class InlineIssuesControllerTest < Redmine::ControllerTest
     assert_select 'tr.group.inline_group_totals', 0
   end
 
+  def test_edit_multiple_should_return_to_the_list_when_the_filter_leaves_no_selected_issue
+    @request.session[:user_id] = 2
+    ['tracker', ''].each do |group_by|
+      get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1, 2], :set_filter => '1', :group_by => group_by,
+                                      :f => ['subject'], :op => {:subject => '~'}, :v => {:subject => ['no such subject']},
+                                      :back_url => '/projects/ecookbook/issues'}
+      assert_redirected_to '/projects/ecookbook/issues'
+      assert_equal 'No issues selected', flash[:error]
+    end
+  end
+
   def test_edit_multiple_should_not_show_an_issue_the_user_cannot_see
     grant_inline_edit(1, 2)
     @request.session[:user_id] = 3 # dlopper: member of project 1 only

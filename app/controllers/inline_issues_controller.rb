@@ -43,6 +43,9 @@ class InlineIssuesController < ApplicationController
                               :conditions => inline_edit_condition)
 
       @ids = @issues.map(&:id)
+      # The filter of the list can have changed in another tab, so that it leaves none of the selected issues
+      raise Query::StatementInvalid if @ids.empty?
+
       @issue_count_by_group = issue_count_by_group
       @priorities = IssuePriority.active
     else
@@ -178,7 +181,7 @@ class InlineIssuesController < ApplicationController
     end
     r
   rescue ::ActiveRecord::StatementInvalid => e
-    raise StatementInvalid.new(e.message)
+    raise Query::StatementInvalid.new(e.message)
   end
 
   # Additional joins required for the given sort options
