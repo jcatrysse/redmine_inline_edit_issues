@@ -125,6 +125,40 @@ class InlineIssuesControllerTest < Redmine::ControllerTest
     end
   end
 
+  def test_edit_multiple_should_link_back_to_the_list_the_user_came_from
+    @request.session[:user_id] = 2
+    get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1, 2],
+                                    :back_url => '/projects/ecookbook/issues?query_id=1'}
+    assert_response :success
+    assert_select '#inline_edit_form a[href=?]', '/projects/ecookbook/issues?query_id=1', :text => 'Cancel'
+    assert_select 'input[name=back_url][value=?]', '/projects/ecookbook/issues?query_id=1'
+  end
+
+  def test_edit_multiple_should_link_to_the_issue_list_when_back_url_is_not_on_this_site
+    @request.session[:user_id] = 2
+    ['https://other.example/', '//other.example/', 'javascript:void(0)'].each do |back_url|
+      get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1, 2], :back_url => back_url}
+      assert_response :success
+      assert_select '#inline_edit_form a[href=?]', '/projects/ecookbook/issues', :text => 'Cancel'
+      assert_select 'input[name=back_url][value=?]', '/projects/ecookbook/issues'
+    end
+  end
+
+  def test_edit_multiple_without_project_and_back_url_should_link_to_all_issues
+    @request.session[:user_id] = 2
+    get :edit_multiple, :params => {:ids => [1, 2]}
+    assert_response :success
+    assert_select '#inline_edit_form a[href=?]', '/issues', :text => 'Cancel'
+  end
+
+  def test_edit_multiple_without_selected_issues_should_stay_on_this_site
+    @request.session[:user_id] = 2
+    get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1, 2], :set_filter => '1',
+                                    :f => ['subject'], :op => {:subject => '~'}, :v => {:subject => ['no such subject']},
+                                    :back_url => 'https://other.example/'}
+    assert_redirected_to '/projects/ecookbook/issues'
+  end
+
   def test_edit_multiple_should_not_show_an_issue_the_user_cannot_see
     grant_inline_edit(1, 2)
     @request.session[:user_id] = 3 # dlopper: member of project 1 only
@@ -162,6 +196,14 @@ class InlineIssuesControllerTest < Redmine::ControllerTest
     assert_redirected_to '/projects/ecookbook/issues'
     assert_equal 'Changed inline', Issue.find(1).subject
     assert_equal 'Successful update.', flash[:notice]
+  end
+
+  def test_update_multiple_should_return_to_the_issue_list_when_back_url_is_not_on_this_site
+    @request.session[:user_id] = 2
+    put :update_multiple, :params => {:project_id => 'ecookbook', :back_url => 'https://other.example/',
+                                      :issues => {'1' => {:subject => 'Changed inline'}}}
+    assert_redirected_to '/projects/ecookbook/issues'
+    assert_equal 'Changed inline', Issue.find(1).subject
   end
 
   def test_update_multiple_without_permission_should_be_refused

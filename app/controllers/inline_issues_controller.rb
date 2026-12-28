@@ -18,8 +18,7 @@ class InlineIssuesController < ApplicationController
   include InlineIssuesHelper
 
   def edit_multiple
-    @back_url = params[:back_url] || (@project ? project_issues_path(@project) : nil)
-    params[:back_url] ||= @back_url
+    @back_url = issue_list_url
     sort = params[:sort] || [['id', 'desc']]
     @query ||= IssueQuery.new(name: '_', project: @project)
 
@@ -50,7 +49,7 @@ class InlineIssuesController < ApplicationController
       @priorities = IssuePriority.active
     else
       flash[:error] = l('label_no_issues_selected')
-      redirect_back_or_default params[:back_url] and return
+      redirect_back_or_default @back_url and return
     end
 
      @update_url = @project ? update_multiple_inline_issues_path(:project_id => @project) : update_multiple_inline_issues_path(:ids => @ids)
@@ -58,11 +57,11 @@ class InlineIssuesController < ApplicationController
     render_404
   rescue Query::StatementInvalid
     flash[:error] = l('label_no_issues_selected')
-    redirect_back_or_default params[:back_url]
+    redirect_back_or_default @back_url
   end
 
   def update_multiple
-    @back_url = params[:back_url] || (@project ? project_issues_path(@project) : nil)
+    @back_url = issue_list_url
 
     allow_edit_done_ratio = Setting.parent_issue_done_ratio != 'derived'
     allow_edit_dates = Setting.parent_issue_dates != 'derived'
@@ -115,6 +114,11 @@ class InlineIssuesController < ApplicationController
   end
 
   private
+
+  # The list the user came from, or the issue list when back_url is absent or not on this site
+  def issue_list_url
+    validate_back_url(params[:back_url].to_s) || _project_issues_path(@project)
+  end
 
   def get_ids_before_edit
     @ids = []
