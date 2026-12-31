@@ -188,6 +188,135 @@ class InlineIssuesControllerTest < Redmine::ControllerTest
     assert_select 'input[name=?]', 'issues[4][subject]'
   end
 
+  def test_edit_multiple_without_ids_should_respond_with_404
+    @request.session[:user_id] = 2
+    [{}, {:ids => ''}, {:ids => ' '}, {:ids => ['']}, {:ids => {'a' => '1'}}].each do |ids|
+      [{:project_id => 'ecookbook'}, {}].each do |project|
+        get :edit_multiple, :params => project.merge(ids)
+        assert_response :not_found, "#{project} #{ids}"
+        assert_select 'form#inline_edit_form', 0
+        assert_not_include 'Cannot print recipes', response.body
+      end
+    end
+  end
+
+  def test_edit_multiple_with_an_unknown_issue_should_respond_with_404
+    @request.session[:user_id] = 2
+    [['999'], ['1', '999'], 'abc'].each do |ids|
+      get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => ids}
+      assert_response :not_found, ids.to_s
+    end
+  end
+
+  def test_edit_multiple_should_accept_the_ids_as_one_string
+    @request.session[:user_id] = 2
+    get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => '1 2'}
+    assert_response :success
+    assert_equal %w[issue-1 issue-2], css_select('#inline_edit_form tr.issue').pluck('id').sort
+  end
+
+  def test_saving_the_unchanged_form_should_change_nothing
+    @request.session[:user_id] = 2
+    columns = %w[tracker status priority subject assigned_to category fixed_version start_date due_date
+                 estimated_hours done_ratio is_private description]
+    shared = Version.create!(:project_id => 5, :name => 'Shared', :sharing => 'system')
+    Issue.where(:id => 1).update_all(:fixed_version_id => shared.id, :category_id => 1, :done_ratio => 35, :priority_id => 6)
+    IssuePriority.find(6).update!(:active => false)
+    Project.find(1).trackers = Tracker.where(:id => [2, 3]) # issue 1 is a bug (tracker 1)
+
+    get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1], :set_filter => '1', :c => columns}
+    assert_response :success
+    submitted = css_select('#inline_edit_form [name^="issues[1]"]').to_h do |field|
+      value =
+        case field.name
+        when 'select' then (field.at_css('option[selected]') || field.at_css('option'))['value']
+        when 'textarea' then field.text.delete_prefix("\n")
+        else field['value']
+        end
+      [field['name'][/\[(\w+)\]\z/, 1], value]
+    end
+    submitted['is_private'] = '0' # the unticked checkbox
+    assert_equal ['35', '6', '1', shared.id.to_s, '1'],
+                 submitted.values_at('done_ratio', 'priority_id', 'tracker_id', 'fixed_version_id', 'category_id')
+    assert_no_difference 'JournalDetail.count' do
+      put :update_multiple, :params => {:project_id => 'ecookbook', :issues => {'1' => submitted}}
+    end
+    assert_equal 'Successful update.', flash[:notice]
+  end
+
+  # redmine_view_issue_description answers this for who may not open the page of an issue
+  def test_the_description_of_an_issue_whose_page_is_refused_should_be_kept
+    description = Issue.find(1).description
+    Issue.any_instance.stubs(:detail_access_granted?).returns(false)
+    @request.session[:user_id] = 2
+    get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1], :set_filter => '1', :c => %w[subject description]}
+    assert_response :success
+    assert_select 'input[name=?]', 'issues[1][subject]'
+    assert_select 'textarea[name=?]', 'issues[1][description]', 0
+    put :update_multiple, :params => {:project_id => 'ecookbook',
+                                      :issues => {'1' => {:subject => 'Changed inline', :description => ''}}}
+    assert_response :found
+    Issue.any_instance.unstub(:detail_access_granted?)
+    assert_equal ['Changed inline', description], Issue.where(:id => 1).pick(:subject, :description)
+  end
+
+  def test_the_totals_should_leave_out_hidden_estimated_hours
+    Issue.where(:id => [1, 2]).update_all(:estimated_hours => 7.5)
+    params = {:project_id => 'ecookbook', :ids => [1, 2], :set_filter => '1', :group_by => 'project', :c => %w[subject estimated_hours]}
+    @request.session[:user_id] = 2
+    get :edit_multiple, :params => params
+    assert_select 'td#total-estimated_hours', :text => '15.00'
+    Issue.any_instance.stubs(:hidden_core_field?).returns(true) # redmine_issue_field_visibility
+    get :edit_multiple, :params => params
+    assert_response :success
+    assert_select 'td#total-estimated_hours', :text => '0.00'
+    assert_select 'tr.inline_group_totals td', :text => '0.00'
+    assert_not_include '15.00', response.body
+  end
+
+  if Redmine::Plugin.installed?(:redmine_view_issue_description)
+    def test_with_redmine_view_issue_description
+      Issue.where(:id => [1, 2]).update_all(:assigned_to_id => nil)
+      role = Role.find(1)
+      role.add_permission!(:view_issue_description)
+      role.set_permission_trackers(:view_issue_description, [2]) # issue 1 is a bug (tracker 1)
+      role.save!
+      descriptions = Issue.where(:id => [1, 2]).order(:id).pluck(:description)
+      @request.session[:user_id] = 2
+      get :edit_multiple, :params => {:project_id => 'ecookbook', :ids => [1, 2], :set_filter => '1', :c => %w[subject description]}
+      assert_response :success
+      assert_select 'textarea[name=?]', 'issues[1][description]', 0
+      assert_select 'textarea[name=?]', 'issues[2][description]'
+      assert_not_include descriptions.first, response.body
+      put :update_multiple, :params => {:issues => {'1' => {:subject => 'One', :description => ''},
+                                                    '2' => {:subject => 'Two', :description => 'Changed'}}}
+      assert_equal [['One', descriptions.first], ['Two', 'Changed']],
+                   Issue.where(:id => [1, 2]).order(:id).pluck(:subject, :description)
+    end
+  end
+
+  if Redmine::Plugin.installed?(:redmine_issue_field_visibility)
+    def test_with_redmine_issue_field_visibility
+      grant_inline_edit(1, 2)
+      hidden = {'estimated_hours' => '1', 'description' => '1', 'due_date' => '1'}
+      Issue.where(:id => 1).update_all(:estimated_hours => 1)
+      Issue.where(:id => 4).update_all(:estimated_hours => 77.25, :description => 'Not for a developer')
+      @request.session[:user_id] = 2 # jsmith: Manager in project 1, Developer in project 2
+      with_settings :plugin_redmine_issue_field_visibility => {'hiddenfields' => {'2' => hidden}} do
+        get :edit_multiple, :params => {:ids => [1, 4], :set_filter => '1', :c => %w[subject estimated_hours description due_date]}
+        assert_response :success
+        assert_select 'input[name=?]', 'issues[1][estimated_hours]'
+        assert_equal ['issues[4][subject]'], css_select('tr#issue-4 [name]').pluck('name')
+        assert_select 'td#total-estimated_hours', :text => '1.00'
+        assert_not_include 'Not for a developer', response.body
+        put :update_multiple, :params => {:issues => {'4' => {:subject => 'Changed inline', :estimated_hours => '5',
+                                                              :description => '', :due_date => '2030-01-01'}}}
+      end
+      assert_equal ['Changed inline', 77.25, 'Not for a developer', nil],
+                   Issue.where(:id => 4).pick(:subject, :estimated_hours, :description, :due_date)
+    end
+  end
+
   def test_update_multiple_with_permission
     @request.session[:user_id] = 2
     put :update_multiple, :params => {:project_id => 'ecookbook',

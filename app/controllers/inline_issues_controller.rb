@@ -97,6 +97,9 @@ class InlineIssuesController < ApplicationController
       # assigning it would overrule a priority that a plugin derives (ITIL impact and urgency)
       attribute_hash.delete('priority_id') if attribute_hash['priority_id'].to_s == issue.priority_id.to_s
 
+      # The form shows no input for it: an empty one would erase a description the user does not see
+      attribute_hash.delete('description') unless inline_description_visible?(issue)
+
       # Perform the update, through the same safe attributes and workflow rules as the issue form
       issue.init_journal(User.current)
       issue.safe_attributes = attribute_hash
@@ -128,10 +131,9 @@ class InlineIssuesController < ApplicationController
       elsif params[:ids].class.name == "String"
         @ids = params[:ids].split(" ")
       end
-    else
-      @ids = @query.issues(:include => [:assigned_to, :tracker, :priority, :category, :fixed_version]).map(&:id)
     end
-    @ids
+    # Like core's find_issues: no selection is not the whole list
+    render_404 if @ids.empty?
   end
 
   # Finds the issues submitted in params[:issues] (keyed by issue id), like core's find_issues
@@ -159,7 +161,11 @@ class InlineIssuesController < ApplicationController
   end
 
   def find_projects
-    @projects = @ids ? Issue.find(@ids).map(&:project).uniq : nil
+    issues = Issue.find(@ids)
+    @ids = issues.map(&:id)
+    @projects = issues.map(&:project).uniq
+  rescue ActiveRecord::RecordNotFound
+    render_404
   end
 
   # Returns the issue count by group or nil if query is not grouped

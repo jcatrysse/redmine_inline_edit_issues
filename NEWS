@@ -17,6 +17,9 @@ inline edit permission in their own projects, through the issue's safe attribute
 [Fix] Redmine 6/7: SVG icons, "Collapse all/Expand all" without a JavaScript error, group badge
 [Fix] Context menu item disabled without the permission; no 500 on a back_url that cannot be parsed
 [Fix] An unchanged priority is not assigned (ITIL priority stays linked to impact and urgency)
+[Fix] The form without a selection answers "not found", like bulk edit; it loaded the whole list
+[Fix] Saving keeps a value that is not among the choices of its field, such as a shared version
+[Fix] The form follows the description and estimated time as the issue page shows them
 [Fix] The theme decides the text color of the fields: readable in a dark theme
 [Fix] The original value on hover stands under its field, whatever the theme
 [Removed] The Deface override that Redmine never loaded, and the deface gem

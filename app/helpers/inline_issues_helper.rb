@@ -20,6 +20,18 @@ module InlineIssuesHelper
     issue.attributes_editable? && User.current.allowed_to?(:issues_inline_edit, issue.project)
   end
 
+  # redmine_view_issue_description, when installed, refuses the page of an issue to some who
+  # see it in a list, and leaves its description out there
+  def inline_description_visible?(issue)
+    !issue.respond_to?(:detail_access_granted?) || issue.detail_access_granted?(User.current)
+  end
+
+  # The options of a select with the issue's own value among them (a shared version, a tracker
+  # the project no longer has): a select without it submits its first option
+  def options_with_current(options, name, value)
+    value.nil? || options.any? { |_, id| id == value } ? options : options + [[name, value]]
+  end
+
   def column_form_content(column, issue, f)
     attribute = INLINE_EDIT_ATTRIBUTES[column.name]
     if !inline_editable?(issue) || (attribute && !issue.safe_attribute?(attribute))
@@ -31,13 +43,13 @@ module InlineIssuesHelper
     else
       case column.name
       when :tracker
-        f.select :tracker_id, issue.project.trackers.collect { |t| [t.name, t.id] }
+        f.select :tracker_id, options_with_current(issue.project.trackers.collect { |t| [t.name, t.id] }, issue.tracker.name, issue.tracker_id)
       when :status
         # Like the issue form: without a workflow transition the status is not editable
         statuses = issue.new_statuses_allowed_to
         statuses.present? ? f.select(:status_id, statuses.collect { |p| [p.name, p.id] }) : column_content(column, issue)
       when :priority
-        f.select :priority_id, @priorities.collect { |p| [p.name, p.id] }
+        f.select :priority_id, options_with_current(@priorities.collect { |p| [p.name, p.id] }, issue.priority.name, issue.priority_id)
       when :subject
         f.text_field :subject, size: 20
       when :assigned_to
@@ -63,15 +75,15 @@ module InlineIssuesHelper
         f.date_field(:due_date, size: 8) +
             calendar_for('issues_' + issue.id.to_s + '_due_date')
       when :done_ratio
-        f.select :done_ratio, ((0..10).to_a.collect { |r| ["#{r * 10} %", r * 10] })
+        f.select :done_ratio, options_with_current((0..10).to_a.collect { |r| ["#{r * 10} %", r * 10] }, "#{issue.done_ratio} %", issue.done_ratio)
       when :is_private
         f.check_box :is_private
       when :description
-        f.text_area :description
+        inline_description_visible?(issue) ? f.text_area(:description) : column_content(column, issue)
       when :category
         f.select :category_id, [["", ""]] + issue.project.issue_categories.collect { |t| [t.name, t.id] }
       when :fixed_version
-        f.select :fixed_version_id, [["", ""]] + issue.project.versions.collect { |t| [t.name, t.id] }
+        f.select :fixed_version_id, options_with_current([["", ""]] + issue.project.versions.collect { |t| [t.name, t.id] }, issue.fixed_version&.name, issue.fixed_version_id)
       else
         column_content(column, issue)
       end
@@ -150,9 +162,15 @@ module InlineIssuesHelper
 
   private
 
+  # A value redmine_issue_field_visibility hides from the user is not in the total either
+  def estimated_hours_shown?(issue)
+    issue.estimated_hours.present? &&
+      !(issue.respond_to?(:hidden_core_field?) && issue.hidden_core_field?('estimated_hours'))
+  end
+
   def totalEstHours(issues)
     estTotal = 0
-    issues.each { |i| estTotal += i.estimated_hours if i.estimated_hours.present? }
+    issues.each { |i| estTotal += i.estimated_hours if estimated_hours_shown?(i) }
     sprintf "%.2f", estTotal
   end
 
@@ -165,7 +183,7 @@ module InlineIssuesHelper
   def totalGroupEstHours(issues, group)
     estTotal = 0
     issues.each do |i|
-      if i.estimated_hours.present? && @query.group_by_column.value(i) == group
+      if estimated_hours_shown?(i) && @query.group_by_column.value(i) == group
         estTotal += i.estimated_hours
       end
     end
