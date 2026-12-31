@@ -7,7 +7,9 @@ const P = 'e2e-project';
 const t = await e2e('grouping');
 
 await t.login('manager');
-await t.go(`/projects/${P}/inline_issues/edit_multiple?set_filter=1&status_id=o&group_by=tracker&c[]=subject&c[]=estimated_hours`);
+await t.go(`/projects/${P}/issues?set_filter=1&status_id=o&per_page=100`);
+const selected = await t.page.$$eval('table.issues tr.issue', rows => rows.map(r => `ids[]=${r.id.replace('issue-', '')}`).join('&'));
+await t.go(`/projects/${P}/inline_issues/edit_multiple?${selected}&set_filter=1&status_id=o&group_by=tracker&c[]=subject&c[]=estimated_hours`);
 const groups = await t.page.locator('#inline_edit_form tr.group').count();
 if (groups < 2) t.problems.push(`${groups} group headers`);
 if (await t.page.locator('#inline_edit_form tr.group span.expander svg').count() !== groups) t.problems.push('expander without SVG icon');

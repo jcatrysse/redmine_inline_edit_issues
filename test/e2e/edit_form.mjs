@@ -13,6 +13,7 @@ async function issueIds(project) {
 
 await t.login('manager');
 const ids = await issueIds(P);
+const privateIssue = (await issueIds('e2e-private'))['E2E private issue'];
 const parent = ids['E2E assigned issue'];
 const others = ['E2E unassigned issue', 'E2E related issue', 'E2E subtask'].map(s => ids[s]);
 const all = [parent, ...others];
@@ -76,6 +77,9 @@ await t.go(`/inline_issues/edit_multiple?${qs(others)}`);
 if (await t.page.locator('#inline_edit_form tbody tr.issue').count() !== 3) t.problems.push('cross-project URL: rows missing');
 await t.shot('without-project', 'The form without a project in the URL works for issues the user may edit');
 
+// no selection is not the whole list
+await t.go(`/projects/${P}/inline_issues/edit_multiple`, { status: 404 });
+
 await t.login('developer');
 await t.go(FORM, { status: 403 });
 await t.shot('developer-refused', 'A member who may edit issues but lacks "Edit inline" is refused (403)');
@@ -85,7 +89,7 @@ await t.go(FORM, { status: 403 });
 await t.shot('reporter-refused', 'A member without the plugin\'s permission is refused (403)');
 
 await t.login('outsider');
-await t.go(`/projects/e2e-private/inline_issues/edit_multiple`, { status: 403 });
+await t.go(`/projects/e2e-private/inline_issues/edit_multiple?ids[]=${privateIssue}`, { status: 403 });
 await t.shot('outsider-private-refused', 'A non-member is refused on the private project (403)');
 
 await t.anonymous();
